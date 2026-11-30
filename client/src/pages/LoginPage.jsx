@@ -1,6 +1,8 @@
-// Login page: one form for both "log in" and "create account", plus Sign in with Google.
+// Login page: one form for both "log in" and "create account", plus Sign in with Google and the
+// "Forgot password?" link.
 
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { apiFetch, setAccessToken } from '../lib/api.js'
 import GoogleButton from '../components/GoogleButton.jsx'
 import DemoButtons from '../components/DemoButtons.jsx'
@@ -70,6 +72,10 @@ function LoginPage({ onLoggedIn, startMode = 'login', site = { demo: false, sign
             autoComplete={isRegister ? 'new-password' : 'current-password'}
           />
         </label>
+        {!isRegister && (
+          // Takes the email typed so far along, so it doesn't need typing twice.
+          <Link to="/forgot-password" state={{ email }} className="forgot-link">Forgot password?</Link>
+        )}
 
         {error && <p className="error" role="alert">{error}</p>}
 

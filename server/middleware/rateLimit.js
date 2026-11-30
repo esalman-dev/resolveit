@@ -43,6 +43,38 @@ export const signupLimiter = rateLimit({
 });
 
 /**
+ * "Forgot password?" form: 5 requests per 15 minutes from one address. Every request counts.
+ * Stops a script trying thousands of emails, or using up the free plan's 300 emails a day.
+ */
+export const forgotPasswordLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES,
+  limit: 5,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  skip,
+  message: { error: 'Too many reset requests. Please wait 15 minutes and try again.' },
+});
+
+/**
+ * Reset emails: at most 3 per email address per hour, whoever asks. Past that the request still
+ * gets the usual answer, marked `req.resetEmailCapped`, and no email is sent.
+ * Why not refuse: an error here would tell a stranger that this email had just been asked for.
+ * Must run after express.json(), since it reads the email from the body.
+ */
+export const resetEmailLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  limit: 3,
+  keyGenerator: (req) => `email-${String(req.body?.email ?? '').trim().toLowerCase()}`,
+  standardHeaders: false,
+  legacyHeaders: false,
+  skip,
+  handler: (req, res, next) => {
+    req.resetEmailCapped = true;
+    next();
+  },
+});
+
+/**
  * Get help's AI article check: 40 per person per hour. Past that, the request still goes on,
  * marked `req.aiArticleCheckOff`, and articles are matched by words alone (no AI call).
  * Why not refuse: the check only improves the matching, so running out shouldn't block anyone;

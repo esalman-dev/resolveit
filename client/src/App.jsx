@@ -22,6 +22,8 @@ import ArticlePage from './pages/kb/ArticlePage.jsx'
 import EmptyState from './components/EmptyState.jsx'
 import GetHelpPage from './pages/GetHelpPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
+import ForgotPasswordPage from './pages/ForgotPasswordPage.jsx'
+import ResetPasswordPage from './pages/ResetPasswordPage.jsx'
 import TicketPage from './pages/ticket/TicketPage.jsx'
 import TicketsPage from './pages/TicketsPage.jsx'
 import UsersPage from './pages/UsersPage.jsx'
@@ -31,6 +33,33 @@ import { isAdminOrOwner, isStaff } from './lib/roles.js'
 import { usePageTitle } from './lib/usePageTitle.js'
 import logo from './assets/resolveit-logo.svg' // Vite turns this into the file's URL
 import logoDark from './assets/resolveit-logo-dark.svg' // white lettering, for dark mode
+
+/**
+ * Where someone's work starts: Tickets for staff, Get help for everyone else. "/" is the public
+ * home page for everyone (the logo leads there), so the app's own "home" is this.
+ */
+const workPage = (user) => (isStaff(user.role) ? '/tickets' : '/get-help')
+
+/**
+ * The frame around the login, forgot-password and reset-password cards: the logo above, the
+ * server's status below.
+ */
+function LoginScreen({ serverStatus, children }) {
+  return (
+    <main className="login-screen">
+      {/* The logo is the page's heading (and the way back to the home page); its alt text
+          gives screen readers the name. */}
+      <h1 className="login-screen__logo">
+        <Link to="/">
+          <img className="logo-light" src={logo} alt="ResolveIT" width="192" height="120" />
+          <img className="logo-dark" src={logoDark} alt="ResolveIT" width="192" height="120" />
+        </Link>
+      </h1>
+      {children}
+      <footer>API: {serverStatus}</footer>
+    </main>
+  )
+}
 
 /** The whole app: the login screen, or the pages inside the app shell. */
 function App() {
@@ -73,33 +102,36 @@ function App() {
 
   if (checking) return <p className="login-screen">Loading…</p>
 
-  // Logged out: "/" is the public home page; any other address shows the login form. After
-  // logging in, the same address opens, so a shared ticket link still works for someone who
-  // wasn't logged in yet (and /login goes to their home page).
+  // The emailed reset link works logged in or out: setting the new password logs you in as that
+  // account, then opens its work page.
+  if (location.pathname === '/reset-password') {
+    return (
+      <LoginScreen serverStatus={serverStatus}>
+        <ResetPasswordPage onLoggedIn={(newUser) => { setUser(newUser); navigate(workPage(newUser), { replace: true }) }} />
+      </LoginScreen>
+    )
+  }
+
+  // Logged out: "/" is the public home page, /forgot-password the reset form, and any other
+  // address shows the login form. After logging in, the same address opens, so a shared ticket
+  // link still works for someone who wasn't logged in yet (and /login goes to their home page).
   if (!user) {
     if (location.pathname === '/') return <HomePage site={site} onLoggedIn={setUser} />
     return (
-      <main className="login-screen">
-        {/* The logo is the page's heading (and the way back to the home page); its alt text
-            gives screen readers the name. */}
-        <h1 className="login-screen__logo">
-          <Link to="/">
-            <img className="logo-light" src={logo} alt="ResolveIT" width="192" height="120" />
-            <img className="logo-dark" src={logoDark} alt="ResolveIT" width="192" height="120" />
-          </Link>
-        </h1>
-        {/* "Create an account" on the home page opens the form already in sign-up mode. */}
-        <LoginPage onLoggedIn={setUser} site={site} startMode={location.state?.register && site.signup ? 'register' : 'login'} />
-        <footer>API: {serverStatus}</footer>
-      </main>
+      <LoginScreen serverStatus={serverStatus}>
+        {location.pathname === '/forgot-password' ? (
+          <ForgotPasswordPage />
+        ) : (
+          // "Create an account" on the home page opens the form already in sign-up mode.
+          <LoginPage onLoggedIn={setUser} site={site} startMode={location.state?.register && site.signup ? 'register' : 'login'} />
+        )}
+      </LoginScreen>
     )
   }
 
   // Note: blocking admin pages here only keeps the interface tidy. The server checks every request.
   const admin = isAdminOrOwner(user.role)
-  // Where your work starts: Tickets for staff, Get help for everyone else. "/" is the public home
-  // page for everyone (the logo leads there), so the app's own "home" is this.
-  const home = isStaff(user.role) ? '/tickets' : '/get-help'
+  const home = workPage(user)
 
   return (
     <Routes>
@@ -108,6 +140,7 @@ function App() {
       <Route element={<AppShell user={user} site={site} serverStatus={serverStatus} onLogout={handleLogout} />}>
         {/* Logging in at /login (a bookmark, or typed in) would otherwise end on "Page not found". */}
         <Route path="login" element={<Navigate to={home} replace />} />
+        <Route path="forgot-password" element={<Navigate to={home} replace />} />
         <Route path="get-help" element={<GetHelpPage currentUser={user} />} />
         <Route path="ask" element={<AskItPage currentUser={user} />} />
         {/* key: the two lists are separate screens, so switching between them starts fresh. */}

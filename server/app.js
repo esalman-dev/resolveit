@@ -68,6 +68,16 @@ app.get('/api/health', async (req, res) => {
   }
 });
 
+/**
+ * GET /api/ping
+ * "Are you awake?" for the uptime monitor that visits every few minutes, so Render's free server
+ * never falls asleep. Answers without touching the database.
+ * Why not /api/health: its database query every few minutes would keep the free database
+ * awake around the clock too, using up its monthly hours.
+ * Access: anyone.
+ */
+app.get('/api/ping', (req, res) => res.json({ status: 'ok' }));
+
 app.use('/api/auth', authRoutes); // sign up, log in, refresh, log out, /me
 app.use('/api/users', userRoutes); // user management (admins and owners)
 app.use('/api/tickets/:id/checklist', checklistRoutes); // a new-hire ticket's checklist (before the tickets routes, which would run their login check on it first)

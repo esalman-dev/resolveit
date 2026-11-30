@@ -387,6 +387,7 @@ function describeEvent(e) {
   if (e.action === 'enabled') return `Re-enabled ${e.user_name}`
   if (e.action === 'renamed') return `Renamed "${e.old_value}" to "${e.new_value}"`
   if (e.action === 'password_changed') return `${e.user_name} changed their password`
+  if (e.action === 'password_reset') return `${e.user_name} reset their password`
   return e.action
 }
 

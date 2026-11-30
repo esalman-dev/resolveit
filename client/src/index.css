@@ -154,6 +154,14 @@ button.link:hover:not(:disabled),
   font-size: 14px;
 }
 
+/* "Forgot password?" under the login form's Password box: a plain text link, the usual look. */
+.forgot-link {
+  align-self: flex-end;
+  margin-top: calc(-1 * var(--space-2)); /* sits close to the box it's about */
+  font-size: 14px;
+  color: var(--color-primary);
+}
+
 .hint {
   font-size: 14px;
   color: var(--text-muted);

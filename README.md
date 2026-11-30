@@ -85,6 +85,7 @@ Authentication and permissions are built by hand rather than with an auth servic
 | Concern | How ResolveIT handles it |
 |---|---|
 | Passwords | Hashed with **bcrypt**; login takes the same time for an unknown email and a wrong password |
+| Password reset | Single-use emailed link (hashed, 30 minutes), the same reply for every email, every session ended on reset |
 | Sessions | 15-minute access token in memory only; `httpOnly` refresh cookie, rotated on every use, with **reuse detection** |
 | Permissions | The role is read **from the database on every request**, so demotions and disabled accounts take effect at once |
 | SQL injection | Every value goes through parameters (`$1`, `$2`) |
@@ -101,7 +102,7 @@ The full list is in [docs/SECURITY.md](docs/SECURITY.md).
 | Backend | Node.js + Express 5 |
 | Database | PostgreSQL |
 | Auth | bcrypt, JSON Web Tokens, Google Identity Services, express-rate-limit |
-| Testing | Vitest + Supertest (411 tests), against a separate test database; GitHub Actions CI |
+| Testing | Vitest + Supertest (552 tests), against a separate test database; GitHub Actions CI |
 | AI | Anthropic Claude API (Claude Haiku 5.5, chosen for cost), structured outputs |
 | Hosting | Vercel (frontend), Render (API), Neon (database), on free tiers; the demo data resets nightly from a scheduled GitHub Action |
 
@@ -110,7 +111,7 @@ The full list is in [docs/SECURITY.md](docs/SECURITY.md).
 - ✅ **Phase 1: Core ticket tracker**: accounts, roles, tickets, comments, history, search and filters
 - ✅ **Phase 2: AI self-service fixes**: Get help, Ask IT, guardrails, the 500-ticket study
 - ✅ **Phase 3: Smarter help desk**: attachments, demo data, target times, reviews, dashboard, online status, knowledge base, auto-assignment, notifications, outage spotting, new-hire checklists, keyboard shortcuts, dark mode
-- 🔄 **Phase 4: Ship it**: live on Vercel, Render and Neon, with screenshots; password reset is next
+- ✅ **Phase 4: Ship it**: live on Vercel, Render and Neon, with screenshots; password reset by email (Brevo)
 
 ## Project structure
 
@@ -184,6 +185,7 @@ The tests rebuild their own database this way on every run.
 | `ANTHROPIC_API_KEY` | Turns on AI help. Without it, Get help is a plain ticket form. Set a spending limit on the key |
 | `AI_MODEL`, `AI_DAILY_LIMIT_PER_USER`, `AI_DAILY_LIMIT_SITE` | Model (default `claude-haiku-5-5`) and daily limits (default 20 and 300) |
 | `GOOGLE_CLIENT_ID` | Sign in with Google (also `VITE_GOOGLE_CLIENT_ID` in `client/.env`, with `http://localhost:5173` as an authorized origin) |
+| `BREVO_API_KEY`, `EMAIL_FROM` | Sends password reset emails through Brevo. Without them, the email (and its link) is printed in the server's terminal |
 | `UPLOAD_DIR`, `ATTACHMENT_DAILY_LIMIT` | Where uploads are kept (default `server/uploads/`) and the daily limit per person (default 30) |
 
 ### Tests

@@ -31,6 +31,10 @@ services:
         sync: false # the Vercel address, e.g. https://resolveit-helpdesk.vercel.app
       - key: GOOGLE_CLIENT_ID
         sync: false # optional: turns on Sign in with Google; the same ID as VITE_GOOGLE_CLIENT_ID on Vercel
+      - key: BREVO_API_KEY
+        sync: false # password reset emails; without it no email is sent
+      - key: EMAIL_FROM
+        sync: false # the sender address verified in Brevo
       # Requests come through Vercel's proxy and then Render's, so the visitor's own address is
       # two hops back. Without this, everyone would share one rate limit.
       - key: TRUST_PROXY

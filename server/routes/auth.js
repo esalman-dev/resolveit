@@ -1,5 +1,5 @@
 // Auth API: sign up, log in (password or Google), stay logged in, log out, change your password,
-// and "who am I?".
+// reset a forgotten one, and "who am I?".
 //
 // Two tokens:
 //   Access token:  a short-lived JWT (15 minutes), kept in the browser's memory and sent in the
@@ -17,8 +17,9 @@ import jwt from 'jsonwebtoken';
 import { OAuth2Client } from 'google-auth-library';
 import pool, { withTransaction } from '../db/index.js';
 import { requireAuth } from '../middleware/auth.js';
-import { loginLimiter, signupLimiter } from '../middleware/rateLimit.js';
+import { forgotPasswordLimiter, loginLimiter, resetEmailLimiter, signupLimiter } from '../middleware/rateLimit.js';
 import { DEMO_LOGINS, blockDemo, demoMode, signupOpen } from '../services/demo.js';
+import { hashResetToken, requestPasswordReset } from '../services/passwordReset.js';
 
 const router = Router();
 const googleClient = new OAuth2Client(); // checks Google ID tokens (downloads and caches Google's public keys)
@@ -452,6 +453,70 @@ router.post('/password', requireAuth, blockDemo, loginLimiter, async (req, res) 
     await db.query("INSERT INTO account_events (user_id, actor_id, action) VALUES ($1, $1, 'password_changed')", [req.user.id]);
   });
   res.status(204).end();
+});
+
+/**
+ * POST /api/auth/forgot-password
+ * "Forgot password?": emails a reset link (or, for a Google-only account, a reminder to use
+ * Google). Answers 202 with the same empty reply for every email, whether or not it has an
+ * account, so the form can't be used to find out who has one.
+ * Access: anyone (rate limited: 5 per 15 minutes per visitor, 3 emails per address per hour).
+ * Body: { email }
+ */
+router.post('/forgot-password', forgotPasswordLimiter, resetEmailLimiter, async (req, res) => {
+  const body = req.body ?? {};
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  if (!email || email.length > MAX_EMAIL || !/^\S+@\S+\.\S+$/.test(email)) {
+    return res.status(400).json({ error: 'Please enter a valid email address' });
+  }
+  if (!req.resetEmailCapped) await requestPasswordReset(email);
+  res.status(202).end();
+});
+
+/**
+ * POST /api/auth/reset-password
+ * Sets a new password from an emailed link, then logs the person in. Every other session ends
+ * (whoever knew the old password is logged out), and "reset their password" goes in the history.
+ * Answers 400 if the link is unknown, used or past its 30 minutes.
+ * Access: anyone with a reset link (rate limited like logins).
+ * Body: { token, new_password }
+ */
+router.post('/reset-password', loginLimiter, async (req, res) => {
+  const body = req.body ?? {};
+  const token = typeof body.token === 'string' ? body.token : '';
+  const next = typeof body.new_password === 'string' ? body.new_password : '';
+  const problem = checkNewPassword(next);
+  if (problem) return res.status(400).json({ error: problem });
+  const hash = await bcrypt.hash(next, SALT_ROUNDS); // slow, so done before the transaction starts
+
+  const user = await withTransaction(async (db) => {
+    // Security (single use): the link is used up and checked in one statement. If the same link
+    // is sent twice at once, only one request finds used_at empty, so only one wins.
+    const claimed = await db.query(
+      `UPDATE password_reset_tokens SET used_at = NOW()
+        WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW()
+        RETURNING user_id`,
+      [hashResetToken(token)]
+    );
+    if (claimed.rowCount === 0) return null;
+    const userId = claimed.rows[0].user_id;
+    const found = (await db.query(
+      'SELECT id, name, email, role, job_title, department, disabled_at FROM users WHERE id = $1',
+      [userId]
+    )).rows[0];
+    if (found.disabled_at) return found; // the link is used up, but the password doesn't change
+
+    await db.query('UPDATE users SET password_hash = $2 WHERE id = $1', [userId, hash]);
+    // Deleted, not revoked, for the same reason as in POST /password.
+    await db.query('DELETE FROM refresh_tokens WHERE user_id = $1', [userId]);
+    await db.query("INSERT INTO account_events (user_id, actor_id, action) VALUES ($1, $1, 'password_reset')", [userId]);
+    return found;
+  });
+
+  if (!user) return res.status(400).json({ error: 'This reset link has expired or was already used.' });
+  if (user.disabled_at) return res.status(403).json({ error: DISABLED_MESSAGE });
+  const { disabled_at, ...safeUser } = user;
+  res.json({ user: safeUser, token: await startSession(res, safeUser) });
 });
 
 /**

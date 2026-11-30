@@ -2,8 +2,8 @@
 --
 -- Run with: psql -U postgres -d resolveit -f server/db/schema.sql
 -- Safe to run again (IF NOT EXISTS everywhere), but it only creates what's missing: it never
--- changes a table that already exists. To change a table, edit its CREATE TABLE here and rebuild
--- the database (see "Changing the schema" in the README). The tests rebuild theirs every run.
+-- changes a table that already exists. To change a table on a database that's in use, add a
+-- migration file as well (see db/migrate.js). The tests rebuild theirs every run.
 --
 -- Tables are in an order where everything a table points to is created before it.
 
@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS account_events (
     id         INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id    INTEGER NOT NULL REFERENCES users(id),            -- whose account
     actor_id   INTEGER REFERENCES users(id),                     -- who did it (empty = server command)
-    action     TEXT NOT NULL CHECK (action IN ('role_changed', 'disabled', 'enabled', 'renamed', 'password_changed')),
+    action     TEXT NOT NULL CHECK (action IN ('role_changed', 'disabled', 'enabled', 'renamed', 'password_changed', 'password_reset')),
     old_value  TEXT,                                             -- e.g. 'technician'
     new_value  TEXT,                                             -- e.g. 'admin'
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -75,6 +75,20 @@ CREATE TABLE IF NOT EXISTS account_events (
 
 CREATE INDEX IF NOT EXISTS idx_account_events_user_id ON account_events(user_id);
 CREATE INDEX IF NOT EXISTS idx_account_events_created_at ON account_events(created_at);
+
+-- "Forgot password?" links: one row per emailed link.
+-- Security: like refresh tokens, only the SHA-256 hash is stored. A link works once (used_at),
+-- for 30 minutes (expires_at); asking for a new one deletes the old unused ones.
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+    id         INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    used_at    TIMESTAMPTZ,              -- set when the link is used; it can't be used again
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user_id ON password_reset_tokens(user_id);
 
 -- ============================================================================================
 -- Tickets
