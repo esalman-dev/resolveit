@@ -133,7 +133,7 @@ resolveit/
 └── docs/            API, security and architecture reference
 ```
 
-Every file and table is described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and every endpoint in [docs/API.md](docs/API.md).
+Every file and table is described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), every endpoint in [docs/API.md](docs/API.md), and the database diagrams in [docs/ERD.md](docs/ERD.md).
 
 ## Running locally
 
