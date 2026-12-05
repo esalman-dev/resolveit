@@ -2,7 +2,7 @@
 
 [← Back to the README](../README.md)
 
-ResolveIT stores its data in PostgreSQL: 22 tables. The diagrams below show them at four levels of detail, from a one-glance overview to every column. Each level is complete for what it shows; nothing is hidden between them.
+ResolveIT stores its data in PostgreSQL: 22 tables. (A database in use also has `schema_migrations`, where the migration runner records which upgrade files it has applied. It links to nothing, so it is left out.) The diagrams below show them at four levels of detail, from a one-glance overview to every column. Each level is complete for what it shows; nothing is hidden between them.
 
 | View | Shows | Best for |
 |---|---|---|
@@ -40,7 +40,7 @@ erDiagram
     users ||--o{ help_sessions : "asks for AI help"
     help_sessions }o--o| tickets : "escalates to"
     kb_articles |o--o{ help_sessions : "is suggested in"
-    tickets |o--o{ kb_articles : "becomes"
+    tickets |o--o| kb_articles : "becomes"
     categories ||--o{ outages : "affected by"
     outages |o--o{ tickets : "groups"
 ```
@@ -76,7 +76,7 @@ erDiagram
     users |o--o{ ticket_ratings : "technician_id"
     users |o--o{ sla_targets : "updated_by"
     categories |o--o{ kb_articles : "category_id"
-    tickets |o--o{ kb_articles : "source_ticket_id"
+    tickets |o--o| kb_articles : "source_ticket_id"
     users |o--o{ kb_articles : "created_by"
     users |o--o{ kb_articles : "published_by"
     users ||--o{ help_sessions : "user_id"
@@ -96,7 +96,7 @@ erDiagram
     users |o--o{ app_settings : "updated_by"
     stored_files |o..o| attachments : "storage_key (by value)"
     sla_targets ||..o{ tickets : "priority (by value)"
-    new_hire_steps ||..o{ ticket_checklist_items : "copied when ticket opens"
+    new_hire_steps |o..o{ ticket_checklist_items : "copied when a ticket opens"
 ```
 
 ## 3. By area
@@ -175,7 +175,7 @@ erDiagram
     users |o--o{ ticket_ratings : "technician_id"
     users |o--o{ sla_targets : "updated_by"
     sla_targets ||..o{ tickets : "priority (by value)"
-    new_hire_steps ||..o{ ticket_checklist_items : "copied when ticket opens"
+    new_hire_steps |o..o{ ticket_checklist_items : "copied when a ticket opens"
     tickets {
         int id PK
         text kind "issue, new_hire"
@@ -267,7 +267,7 @@ erDiagram
 ```mermaid
 erDiagram
     categories |o--o{ kb_articles : "category_id"
-    tickets |o--o{ kb_articles : "source_ticket_id"
+    tickets |o--o| kb_articles : "source_ticket_id"
     users |o--o{ kb_articles : "created_by"
     users |o--o{ kb_articles : "published_by"
     users ||--o{ help_sessions : "user_id"
@@ -404,7 +404,7 @@ erDiagram
         int user_id FK "recipient"
         int ticket_id FK
         int outage_id FK
-        text kind "assigned, reply, resolved, overdue, outage, ..."
+        text kind "assigned, reply, internal_note, resolved, reopened, overdue_reply, overdue_fix, outage_suspected, outage_fixed"
         int actor_id FK
         timestamptz read_at
         timestamptz created_at
@@ -474,7 +474,7 @@ erDiagram
     users |o--o{ ticket_ratings : "technician_id"
     users |o--o{ sla_targets : "updated_by"
     categories |o--o{ kb_articles : "category_id"
-    tickets |o--o{ kb_articles : "source_ticket_id"
+    tickets |o--o| kb_articles : "source_ticket_id"
     users |o--o{ kb_articles : "created_by"
     users |o--o{ kb_articles : "published_by"
     users ||--o{ help_sessions : "user_id"
@@ -494,7 +494,7 @@ erDiagram
     users |o--o{ app_settings : "updated_by"
     stored_files |o..o| attachments : "storage_key (by value)"
     sla_targets ||..o{ tickets : "priority (by value)"
-    new_hire_steps ||..o{ ticket_checklist_items : "copied when ticket opens"
+    new_hire_steps |o..o{ ticket_checklist_items : "copied when a ticket opens"
     users {
         int id PK
         text name
@@ -697,7 +697,7 @@ erDiagram
         int user_id FK "recipient"
         int ticket_id FK
         int outage_id FK
-        text kind "assigned, reply, resolved, overdue, outage, ..."
+        text kind "assigned, reply, internal_note, resolved, reopened, overdue_reply, overdue_fix, outage_suspected, outage_fixed"
         int actor_id FK
         timestamptz read_at
         timestamptz created_at
@@ -719,7 +719,8 @@ erDiagram
 ## Design notes
 
 - **Soft deletion.** Users are disabled (`disabled_at`) and categories archived (`active = false`) rather than deleted, so old tickets keep their creator and category.
-- **History tables.** `ticket_events`, `account_events` and `comment_edits` record every change, with who made it.
-- **Delete rules.** Deleting a ticket deletes its comments, history, checklist, rating, attachments and notifications (`ON DELETE CASCADE`). Links that are only for reference, such as `kb_articles.source_ticket_id`, are cleared instead (`ON DELETE SET NULL`).
+- **History tables.** `ticket_events` and `account_events` record every change and who made it (an empty `actor_id` means it was automatic or a server command). `comment_edits` keeps each comment's earlier text; only the author can edit, so it needs no actor column.
+- **Delete rules.** Deleting a ticket deletes its comments, history, checklist, rating, attachments and notifications (`ON DELETE CASCADE`). Links that are only for reference, such as `kb_articles.source_ticket_id`, are cleared instead (`ON DELETE SET NULL`). `help_sessions.ticket_id` has no delete rule, so a ticket opened from Get help can't be deleted until its help session is.
+- **Rules a diagram can't show.** Partial unique indexes allow at most one open (suspected or confirmed) outage per category, at most one knowledge base article drafted from each ticket, and one overdue warning per person, ticket and kind. A Get help session has a ticket exactly when its outcome is `still_broken` or `escalated`.
 - **Rules in the database.** Allowed values (roles, statuses, priorities) and consistency rules are `CHECK` constraints. For example, a user must have a password or a Google account, and an escalated help session must have a reason.
-- **Values without foreign keys.** `sla_targets` is keyed by priority, which `tickets.priority` matches by value. New-hire tickets copy `new_hire_steps` into their own checklist, so later edits to the template don't change existing tickets. `stored_files` holds file contents when `FILE_STORAGE=database` (the live site) and is matched to `attachments.storage_key` by value.
+- **Values without foreign keys.** `sla_targets` is keyed by priority, which `tickets.priority` matches by value. New-hire tickets copy `new_hire_steps` into their own checklist and keep no link to it, so later edits to the template don't change existing tickets (the dashed line shows where the rows come from). `stored_files` holds file contents when `FILE_STORAGE=database` (the live site) and is matched to `attachments.storage_key` by value.
