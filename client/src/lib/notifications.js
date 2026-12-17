@@ -1,9 +1,11 @@
-// Notifications: the bell's data. Checked once a minute while the tab is visible, and at once
-// when you come back to it, like online status (lib/presence.js). No live connection: the free
-// server sleeps when idle, and a minute's delay is fine for "Sam replied on #12".
+// Notifications: the bell's data. Checked once a minute while the tab is visible and in use
+// (lib/idle.js), and at once when you come back to it, like online status (lib/presence.js). No
+// live connection: the free server sleeps when idle, and a minute's delay is fine for "Sam
+// replied on #12".
 
 import { useCallback, useEffect, useState } from 'react'
 import { apiFetch } from './api.js'
+import { isIdle, onWake } from './idle.js'
 
 const EVERY = 60 * 1000 // one minute
 
@@ -16,7 +18,7 @@ export function useNotifications() {
   const [state, setState] = useState({ items: [], unread: null })
 
   const refresh = useCallback(async () => {
-    if (document.visibilityState !== 'visible') return
+    if (document.visibilityState !== 'visible' || isIdle()) return // nobody's looking
     try {
       const data = await apiFetch('/api/notifications')
       setState({ items: data.notifications, unread: data.unread })
@@ -30,8 +32,10 @@ export function useNotifications() {
     document.addEventListener('visibilitychange', onVisible)
     const first = setTimeout(refresh, 0)
     const timer = setInterval(refresh, EVERY)
+    const stopWake = onWake(refresh) // back from idle: check at once
     return () => {
       document.removeEventListener('visibilitychange', onVisible)
+      stopWake()
       clearTimeout(first)
       clearInterval(timer)
     }

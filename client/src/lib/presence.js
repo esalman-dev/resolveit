@@ -1,12 +1,13 @@
 // Presence: who's online, and (for staff) the once-a-minute check-in that keeps you online.
 //
-// While a staff member's tab is visible, it checks in every minute, saying whether the mouse or
-// keyboard was used since the last check-in (only whether, never what). The server turns that
-// into Available / Busy / Away / Offline (see server/routes/presence.js). Everyone also fetches
-// how many staff are online, for the sidebar.
+// While a staff member's tab is visible and in use (lib/idle.js), it checks in every minute,
+// saying whether the mouse or keyboard was used since the last check-in (only whether, never
+// what). The server turns that into Available / Busy / Away / Offline (see
+// server/routes/presence.js). Everyone also fetches how many staff are online, for the sidebar.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiFetch, markOffline } from './api.js'
+import { isIdle, onWake } from './idle.js'
 
 const EVERY = 60 * 1000 // one minute
 
@@ -24,6 +25,8 @@ export function usePresence(isStaff) {
 
   const refresh = useCallback(async () => {
     if (document.visibilityState !== 'visible') return // a hidden tab doesn't count as being here
+    // After 30 idle minutes, stop checking in: the server shows Offline, as for a closed tab.
+    if (isIdle()) return
     try {
       if (isStaff) {
         await apiFetch('/api/presence/heartbeat', { method: 'POST', body: { active: active.current } })
@@ -51,7 +54,14 @@ export function usePresence(isStaff) {
     window.addEventListener('pagehide', onLeave)
     const first = setTimeout(refresh, 0) // the first check-in right after the page appears
     const timer = setInterval(refresh, EVERY)
+    // Back from idle: online again at once. Marked active here because this runs before
+    // markActive above sees the same mouse or key press.
+    const stopWake = onWake(() => {
+      active.current = true
+      refresh()
+    })
     return () => {
+      stopWake()
       for (const name of events) window.removeEventListener(name, markActive)
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('pagehide', onLeave)

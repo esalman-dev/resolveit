@@ -1,11 +1,12 @@
 // Outages: the open outages, for the banner, Get help's "Known issues right now", the staff
-// Tickets page and the ticket page. Checked once a minute while the tab is visible, like the bell.
+// Tickets page and the ticket page. Checked once a minute while the tab is visible and in use, like the bell.
 //
 // The app shell calls useOutages() once and hands it to pages through the outlet context, so
 // every screen shows the same list and an action on one screen updates them all.
 
 import { useCallback, useEffect, useState } from 'react'
 import { apiFetch } from './api.js'
+import { isIdle, onWake } from './idle.js'
 
 const EVERY = 60 * 1000 // one minute
 
@@ -18,7 +19,7 @@ export function useOutages() {
   const [list, setList] = useState([])
 
   const refresh = useCallback(async () => {
-    if (document.visibilityState !== 'visible') return
+    if (document.visibilityState !== 'visible' || isIdle()) return // nobody's looking
     try {
       setList((await apiFetch('/api/outages')).outages)
     } catch {
@@ -31,8 +32,10 @@ export function useOutages() {
     document.addEventListener('visibilitychange', onVisible)
     const first = setTimeout(refresh, 0)
     const timer = setInterval(refresh, EVERY)
+    const stopWake = onWake(refresh) // back from idle: check at once
     return () => {
       document.removeEventListener('visibilitychange', onVisible)
+      stopWake()
       clearTimeout(first)
       clearInterval(timer)
     }

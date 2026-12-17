@@ -9,6 +9,11 @@ const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL, // from .env, so the password stays out of the code
 });
 
+// Why: the free Neon database goes to sleep when nobody uses it, and closes the connections the
+// pool keeps open. The pool reports that as an 'error', and with no listener Node stops the whole
+// server. Nothing is lost: the pool opens a new connection on the next query.
+pool.on('error', (err) => console.error('Idle database connection dropped:', err.message));
+
 /**
  * Runs several queries as one all-or-nothing unit (a transaction).
  *
