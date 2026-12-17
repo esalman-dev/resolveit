@@ -15,7 +15,9 @@ services:
     buildCommand: npm ci
     # Brings the database up to date first; the server doesn't start if that fails.
     startCommand: npm run migrate && npm start
-    healthCheckPath: /api/health
+    # Render checks this every few seconds while the server is awake. /api/health queries the
+    # database, which would keep the free Neon database awake around the clock; /api/ping doesn't.
+    healthCheckPath: /api/ping
     envVars:
       - key: NODE_VERSION
         value: "24"
